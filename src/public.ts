@@ -170,15 +170,15 @@ async function serveSegment(request: Request, env: Env, ctx: ExecutionContext, p
   const cacheKey = segmentKey(request, n);
   const wantsRange = request.headers.has("Range");
   if (request.method === "GET") prefetch(env, ctx, request, path, ver, n);
-  if (!wantsRange) {
-    const hit = await cache.match(cacheKey);
-    if (hit) return hit;
-    // Already being fetched (a prefetch from this viewer's previous request, usually): wait for it.
-    const pending = inflight.get(cacheKey.url);
-    if (pending && (await pending)) {
-      const filled = await cache.match(cacheKey);
-      if (filled) return filled;
-    }
+  // cache.match answers Range requests itself (206) when the key carries the header.
+  const lookup = wantsRange ? new Request(cacheKey, { headers: { Range: request.headers.get("Range")! } }) : cacheKey;
+  const hit = await cache.match(lookup);
+  if (hit) return hit;
+  // Already being fetched (a prefetch from this viewer's previous request, usually): wait for it.
+  const pending = inflight.get(cacheKey.url);
+  if (pending && (await pending)) {
+    const filled = await cache.match(lookup);
+    if (filled) return filled;
   }
 
   const built = await buildSegment(env, path, ver, n);
