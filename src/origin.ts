@@ -54,9 +54,11 @@ export function rangeSource(url: string, p: Probe): RangeSource {
   };
 }
 
+const BLOCK = 256 * 1024;
+
 /**
- * Streams a plan: generated header bytes interleaved with origin bytes, which are forwarded
- * as they arrive (bytes the plan doesn't reference are skipped). The origin request is made
+ * Streams a plan: generated header bytes interleaved with origin bytes, forwarded in BLOCK-sized
+ * writes (bytes the plan doesn't reference are skipped). The origin request is made
  * and checked before returning, so origin failures surface as a 502 rather than a truncated body.
  */
 export async function streamPlan(url: string, srcStart: number, plan: Part[]): Promise<{ body: ReadableStream<Uint8Array>; length: number }> {
@@ -69,18 +71,36 @@ export async function streamPlan(url: string, srcStart: number, plan: Part[]): P
 
   (async () => {
     const w = writable.getWriter();
-    const reader = origin?.getReader();
+    const reader = origin?.getReader({ mode: "byob" });
     let pos = spanStart;
     let left: Uint8Array | null = null;
+    // A segment is over a thousand tiny parts. Every stream read or write costs CPU, so move big blocks.
+    let block = new Uint8Array(BLOCK);
+    let used = 0;
+    const flush = async () => {
+      if (!used) return;
+      await w.write(block.subarray(0, used));
+      block = new Uint8Array(BLOCK);
+      used = 0;
+    };
+    const write = async (bytes: Uint8Array) => {
+      for (let i = 0; i < bytes.length; ) {
+        const part = bytes.subarray(i, i + BLOCK - used);
+        block.set(part, used);
+        used += part.length;
+        i += part.length;
+        if (used === BLOCK) await flush();
+      }
+    };
     const pull = async (n: number, emit: boolean) => {
       while (n > 0) {
         if (!left || !left.length) {
-          const r = await reader!.read();
-          if (r.done) throw new Error(`origin ended early at ${pos}`);
+          const r = await reader!.readAtLeast(BLOCK, new Uint8Array(BLOCK));
+          if (!r.value?.length) throw new Error(`origin ended early at ${pos}`);
           left = r.value;
         }
         const take = Math.min(n, left.length);
-        if (emit) await w.write(left.subarray(0, take));
+        if (emit) await write(left.subarray(0, take));
         left = left.subarray(take);
         pos += take;
         n -= take;
@@ -88,12 +108,13 @@ export async function streamPlan(url: string, srcStart: number, plan: Part[]): P
     };
     try {
       for (const p of plan) {
-        if ("bytes" in p) await w.write(p.bytes);
+        if ("bytes" in p) await write(p.bytes);
         else {
           await pull(p.src[0] - pos, false);
           await pull(p.src[1] - p.src[0], true);
         }
       }
+      await flush();
       await reader?.cancel();
       await w.close();
     } catch (e) {

@@ -20,7 +20,7 @@ export function box(type: string, ...parts: Uint8Array[]): Uint8Array {
   for (const p of parts) len += p.length;
   const out = new Uint8Array(len);
   new DataView(out.buffer).setUint32(0, len);
-  out.set(enc.encode(type), 4);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
   let o = 8;
   for (const p of parts) {
     out.set(p, o);
@@ -182,7 +182,7 @@ export function planSegment(seq: number, trackIds: number[], rec: SegmentRecord)
           trun(rec.tracks[r.track], r.first, r.count, dataOffset),
         ),
       );
-    const size = build(0).length;
+    const size = 88 + r.count * 16; // moof size: fixed boxes plus 16 bytes per sample
     parts.push({ bytes: concat([build(size + 8), mdatHeader(r.end - r.start)]) }, { src: [r.start, r.end] });
   });
   return parts;
