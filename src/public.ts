@@ -181,9 +181,10 @@ function nativeHls(ua: string): boolean {
   return /Version\/\d+[\d.]* (?:Mobile\/\S+ )?Safari\//.test(ua); // Safari (incl. iPadOS's desktop UA)
 }
 
-// Files that keep failing or can't be indexed get the MP4 instead: never worse than the archive.
-// One failure (often a passing R2 error) still goes to HLS, so the next play retries the index.
-const hlsServable = (row: FileRow | null) => !row || (row.status !== "unsupported" && row.status !== "gone" && !failingRepeatedly(row));
+// Files that failed or can't be indexed get the MP4 instead: never worse than the archive. A play
+// of a failed file below the retry limit queues a retry in the background (see serveMp4), so a
+// passing failure recovers on the next play without anyone being sent to a playlist that 404s.
+const hlsServable = (row: FileRow | null) => !row || (row.status !== "unsupported" && row.status !== "gone" && row.status !== "failed");
 
 async function serveMp4(request: Request, env: Env, ctx: ExecutionContext, path: string, row: FileRow | null): Promise<Response> {
   const url = originUrl(env, path);
@@ -196,10 +197,11 @@ async function serveMp4(request: Request, env: Env, ctx: ExecutionContext, path:
   } else if (meta) {
     // indexed before faststart existed (or the file can't have one): rebuild if it's out of date
     if (isStale(env, meta)) ctx.waitUntil(queueRebuild(env, path).catch(() => {}));
-  } else if (row?.status === "new") {
-    // not indexed yet: index it in the background so the next play gets the faststart MP4
-    const claimed = await env.DB.prepare("UPDATE files SET status = 'queued', status_at = ? WHERE path = ? AND status = 'new'").bind(Date.now(), path).run();
-    if ((claimed.meta.changes ?? 0) === 1) ctx.waitUntil(env.INDEX_QUEUE.send({ path, reason: "mp4 play" }));
+  } else if (row && (row.status === "new" || (row.status === "failed" && !failingRepeatedly(row)))) {
+    // not indexed yet, or failed but not repeatedly: index it in the background so the next
+    // play gets HLS and the faststart MP4 (the status check makes one play claim it)
+    const claimed = await env.DB.prepare("UPDATE files SET status = 'queued', status_at = ? WHERE path = ? AND status = ?").bind(Date.now(), path, row.status).run();
+    if ((claimed.meta.changes ?? 0) === 1) ctx.waitUntil(env.INDEX_QUEUE.send({ path, reason: row.status === "new" ? "mp4 play" : "retry (played)" }));
   }
   return passthrough(request, url);
 }
