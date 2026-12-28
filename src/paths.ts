@@ -9,7 +9,7 @@
 // <ver> changes whenever the source file changes (or the index format does), so init and
 // segment URLs are immutable and safe to cache anywhere. Playlists always revalidate.
 
-import { type Env, prefixes } from "./env.ts";
+import { type Env, origin, prefixes } from "./env.ts";
 
 export type Route =
   | { kind: "mp4"; path: string }
@@ -59,8 +59,17 @@ export const baseName = (path: string) => fileName(path).replace(/\.mp4$/i, "");
 export const masterUrl = (path: string) => enc(path.replace(/\.mp4$/i, ".m3u8"));
 /** Relative URI from the master playlist to the media playlist. */
 export const mediaRelative = (path: string) => `${encodeURIComponent(baseName(path))}.hls/index.m3u8`;
-/** Origin URL of the source file. */
-export const originUrl = (base: string, path: string) => base + enc(path);
+/**
+ * Origin URL of the source file. A path under an EXTRA_ORIGINS prefix is read from that origin
+ * with the prefix removed; everything else is read from ORIGIN.
+ */
+export function originUrl(env: Env, path: string): string {
+  for (const [key, base] of Object.entries(env.EXTRA_ORIGINS ?? {})) {
+    const prefix = key.replace(/\/*$/, "/");
+    if (path.startsWith(prefix)) return base.replace(/\/+$/, "") + enc(path.slice(prefix.length - 1));
+  }
+  return origin(env) + enc(path);
+}
 
 /** R2 key prefix for a source file's index ("v1" is the key-layout version). */
 export const keyPrefix = (path: string) => `v1${path.replace(/\.mp4$/i, "")}`;

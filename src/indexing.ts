@@ -9,7 +9,6 @@
 //   <prefix>/<ver>/index.m3u8          media playlist (URIs relative to <name>.hls/)
 
 import type { Env } from "./env.ts";
-import { origin } from "./env.ts";
 import * as catalog from "./catalog.ts";
 import { keyPrefix, originUrl } from "./paths.ts";
 import { probe, rangeSource } from "./origin.ts";
@@ -58,7 +57,7 @@ export async function indexFile(env: Env, path: string, reason: string): Promise
   await catalog.ensureFile(env, path);
   if (!(await catalog.tryLock(env, path))) return { ok: false, locked: true };
   const t0 = Date.now();
-  const url = originUrl(origin(env), path);
+  const url = originUrl(env, path);
   try {
     const p = await probe(url);
     if (!p) throw new UnsupportedFile("not found at origin");
@@ -187,7 +186,7 @@ export async function ensureIndexed(env: Env, ctx: ExecutionContext, path: strin
   if (row?.status === "failed" && row.attempts >= 3 && Date.now() - row.status_at < 60 * 60 * 1000) return null;
   if (!row) {
     // unknown file: confirm it exists before creating a row (keeps junk paths out of the catalog)
-    const p = await probe(originUrl(origin(env), path)).catch(() => null);
+    const p = await probe(originUrl(env, path)).catch(() => null);
     if (!p) return null;
   }
 

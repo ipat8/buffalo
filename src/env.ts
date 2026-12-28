@@ -3,6 +3,8 @@ export interface Env {
   DB: D1Database;
   INDEX_QUEUE: Queue<IndexJob>;
   ORIGIN: string;
+  /** Path prefix -> origin that serves the files under it. */
+  EXTRA_ORIGINS?: Record<string, string>;
   PATH_PREFIXES: string;
   CRAWL_ROOT: string;
   AUTO_INDEX_DAYS: string;

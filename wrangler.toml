@@ -13,6 +13,10 @@ cpu_ms = 300000
 
 [vars]
 ORIGIN = "https://archive.wubby.tv"
+# Optional extra sources, as { path prefix = origin }. Files under a prefix are read from that
+# origin with the prefix removed, and are indexed on first play (the crons only crawl ORIGIN).
+# Each prefix must sit under PATH_PREFIXES.
+# EXTRA_ORIGINS = { "/vods/public/r2/" = "https://videos.example.com" }
 # Only paths under these prefixes are served/indexed (comma-separated).
 PATH_PREFIXES = "/vods/public/"
 # Crawl root for the cron (must sit under PATH_PREFIXES).

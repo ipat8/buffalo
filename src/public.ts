@@ -1,7 +1,6 @@
 // Public routes: playlists, init/media segments, .mp4 redirects, robots.txt.
 
 import type { Env } from "./env.ts";
-import { origin } from "./env.ts";
 import * as catalog from "./catalog.ts";
 import { HttpError, bytesResponse, notFound, parseRange, text } from "./http.ts";
 import { ensureIndexed, isStale, loadMeta, loadVersionMeta, queueRebuild } from "./indexing.ts";
@@ -147,7 +146,7 @@ async function serveSegment(request: Request, env: Env, path: string, ver: strin
     return new Response(null, { status, headers });
   }
 
-  const { body, length: bodyLength } = await streamPlan(originUrl(origin(env), path), srcStart, range ? clipPlan(plan, range[0], range[1]) : plan);
+  const { body, length: bodyLength } = await streamPlan(originUrl(env, path), srcStart, range ? clipPlan(plan, range[0], range[1]) : plan);
   headers.set("Content-Length", String(bodyLength));
   return new Response(body, { status, headers });
 }
@@ -186,7 +185,7 @@ function nativeHls(ua: string): boolean {
 const hlsServable = (row: FileRow | null) => row?.status !== "unsupported" && row?.status !== "failed" && row?.status !== "gone";
 
 async function serveMp4(request: Request, env: Env, ctx: ExecutionContext, path: string, row: FileRow | null): Promise<Response> {
-  const url = originUrl(origin(env), path);
+  const url = originUrl(env, path);
   const meta = await loadMeta(env, path);
   if (meta?.faststart) {
     const res = await serveFaststart(request, env, path, meta, meta.faststart);
@@ -239,7 +238,7 @@ async function serveFaststart(request: Request, env: Env, path: string, meta: In
   if (end >= f.headLen) {
     const oStart = f.mdatStart + Math.max(start, f.headLen) - f.headLen;
     const oEnd = f.mdatStart + end - f.headLen;
-    const o = await fetch(originUrl(origin(env), path), { headers: { Range: `bytes=${oStart}-${oEnd}` } });
+    const o = await fetch(originUrl(env, path), { headers: { Range: `bytes=${oStart}-${oEnd}` } });
     if (o.status !== 206 || o.headers.get("Content-Range") !== `bytes ${oStart}-${oEnd}/${meta.size}`) {
       await o.body?.cancel().catch(() => {});
       for (const b of bodies) await b.cancel().catch(() => {});

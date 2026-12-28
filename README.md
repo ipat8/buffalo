@@ -143,6 +143,7 @@ discovered by probing.
 | var | default | meaning |
 |---|---|---|
 | `ORIGIN` | `https://archive.wubby.tv` | where source files live |
+| `EXTRA_ORIGINS` | unset | more places to read files from, as `{ "/vods/public/r2/" = "https://videos.example.com" }`. `/vods/public/r2/a.mp4` is then read from `https://videos.example.com/a.mp4`. Prefixes must sit under `PATH_PREFIXES`. The crons don't crawl these, so files index on first play. |
 | `PATH_PREFIXES` | `/vods/public/` | only these paths are served or indexed |
 | `CRAWL_ROOT` | `/vods/public/` | listing the crons crawl |
 | `AUTO_INDEX_DAYS` | `30` | the cron auto-indexes files listed within this many days. Older files index on first play, or via **Queue all new** in the admin panel. `0` disables auto-indexing. |
