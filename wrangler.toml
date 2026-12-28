@@ -22,7 +22,7 @@ CRAWL_ROOT = "/vods/public/"
 AUTO_INDEX_DAYS = "30"
 # Target segment length. ~1 GOP (keyframes are ~1.9 s apart) keeps seeks cheap. Changing it
 # rebuilds indexes gradually (30 per cron run, played files first); old versions keep serving.
-SEGMENT_SECONDS = "2"
+SEGMENT_SECONDS = "6"
 
 [[r2_buckets]]
 binding = "INDEX"
