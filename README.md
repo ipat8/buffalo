@@ -51,7 +51,9 @@ The MP4 is a **virtual faststart** file once the file is indexed: `head.bin` (ft
 with its chunk offsets shifted) from R2, then the origin's mdat by Range. Same size, seekable,
 downloadable; responses carry `X-Buffalo: faststart`. Before indexing (the first MP4 play
 queues it), or if the origin file no longer matches the index, the origin file is passed
-through untouched. Files that failed or can't be indexed always get the MP4, never HLS.
+through untouched. Files that failed or can't be indexed get the MP4, never HLS. A play of a file
+that failed fewer than 3 times (or not within the last hour) queues a retry in the background, so
+the next play gets HLS once it succeeds.
 
 
 - **CORS** is the same as remora's: `*`, with `Range` allowed and `Content-Range`/`ETag` exposed.
@@ -143,6 +145,7 @@ discovered by probing.
 | var | default | meaning |
 |---|---|---|
 | `ORIGIN` | `https://archive.wubby.tv` | where source files live |
+| `EXTRA_ORIGINS` | unset | more places to read files from, as `{ "/vods/public/r2/" = "https://videos.example.com" }`. `/vods/public/r2/a.mp4` is then read from `https://videos.example.com/a.mp4`. Prefixes must sit under `PATH_PREFIXES`. The crons don't crawl these, so files index on first play. |
 | `PATH_PREFIXES` | `/vods/public/` | only these paths are served or indexed |
 | `CRAWL_ROOT` | `/vods/public/` | listing the crons crawl |
 | `AUTO_INDEX_DAYS` | `30` | the cron auto-indexes files listed within this many days. Older files index on first play, or via **Queue all new** in the admin panel. `0` disables auto-indexing. |

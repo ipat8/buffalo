@@ -1,7 +1,6 @@
 // Admin panel routes: login, the single-page UI, and a small JSON API.
 
 import type { Env } from "../env.ts";
-import { origin } from "../env.ts";
 import * as catalog from "../catalog.ts";
 import { crawl, enqueue, schedule } from "../crawl.ts";
 import { deleteIndex, indexFile, loadMeta } from "../indexing.ts";
@@ -97,7 +96,7 @@ async function api(route: string, request: Request, env: Env, ctx: ExecutionCont
       const [row, meta] = await Promise.all([catalog.getFile(env, path), loadMeta(env, path, true)]);
       if (!row) return json({ error: "unknown file" }, 404);
       const events = await db.prepare("SELECT at, kind, detail FROM events WHERE path = ? ORDER BY id DESC LIMIT 20").bind(path).all();
-      return json({ row, meta, events: events.results, playlist: masterUrl(path), origin: originUrl(origin(env), path) });
+      return json({ row, meta, events: events.results, playlist: masterUrl(path), origin: originUrl(env, path) });
     }
 
     case "/action": {
