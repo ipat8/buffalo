@@ -3,7 +3,7 @@
 import type { Env } from "./env.ts";
 import * as catalog from "./catalog.ts";
 import { HttpError, bytesResponse, notFound, parseRange, text } from "./http.ts";
-import { ensureIndexed, isStale, loadMeta, loadVersionMeta, queueRebuild } from "./indexing.ts";
+import { ensureIndexed, failingRepeatedly, isStale, loadMeta, loadVersionMeta, queueRebuild } from "./indexing.ts";
 import type { Faststart, IndexMeta } from "./vhls/indexer.ts";
 import type { FileRow } from "./catalog.ts";
 import { keyPrefix, masterUrl, mediaRelative, originUrl, type Route } from "./paths.ts";
@@ -181,8 +181,9 @@ function nativeHls(ua: string): boolean {
   return /Version\/\d+[\d.]* (?:Mobile\/\S+ )?Safari\//.test(ua); // Safari (incl. iPadOS's desktop UA)
 }
 
-// Files that failed or can't be indexed get the MP4 instead: never worse than the archive.
-const hlsServable = (row: FileRow | null) => row?.status !== "unsupported" && row?.status !== "failed" && row?.status !== "gone";
+// Files that keep failing or can't be indexed get the MP4 instead: never worse than the archive.
+// One failure (often a passing R2 error) still goes to HLS, so the next play retries the index.
+const hlsServable = (row: FileRow | null) => !row || (row.status !== "unsupported" && row.status !== "gone" && !failingRepeatedly(row));
 
 async function serveMp4(request: Request, env: Env, ctx: ExecutionContext, path: string, row: FileRow | null): Promise<Response> {
   const url = originUrl(env, path);

@@ -51,7 +51,8 @@ The MP4 is a **virtual faststart** file once the file is indexed: `head.bin` (ft
 with its chunk offsets shifted) from R2, then the origin's mdat by Range. Same size, seekable,
 downloadable; responses carry `X-Buffalo: faststart`. Before indexing (the first MP4 play
 queues it), or if the origin file no longer matches the index, the origin file is passed
-through untouched. Files that failed or can't be indexed always get the MP4, never HLS.
+through untouched. Files that can't be indexed, or that failed 3+ times with the last within an hour,
+get the MP4, never HLS. A file that failed fewer times still goes to HLS, so the next play retries it.
 
 
 - **CORS** is the same as remora's: `*`, with `Range` allowed and `Content-Range`/`ETag` exposed.

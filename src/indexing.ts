@@ -167,6 +167,9 @@ export async function queueRebuild(env: Env, path: string): Promise<void> {
   if ((r.meta.changes ?? 0) === 1) await env.INDEX_QUEUE.send({ path, reason: "resegment (played)" });
 }
 
+/** Failed 3+ times, the last within an hour: not worth retrying on every play. */
+export const failingRepeatedly = (row: catalog.FileRow) => row.status === "failed" && row.attempts >= 3 && Date.now() - row.status_at < 3600_000;
+
 const LAZY_WAIT_MS = 25_000;
 
 /**
@@ -182,8 +185,7 @@ export async function ensureIndexed(env: Env, ctx: ExecutionContext, path: strin
   }
   const row = await catalog.getFile(env, path);
   if (row?.status === "unsupported" || row?.status === "gone") return null;
-  // don't retry a file that keeps failing on every play; the cron retries it with backoff
-  if (row?.status === "failed" && row.attempts >= 3 && Date.now() - row.status_at < 60 * 60 * 1000) return null;
+  if (row && failingRepeatedly(row)) return null;
   if (!row) {
     // unknown file: confirm it exists before creating a row (keeps junk paths out of the catalog)
     const p = await probe(originUrl(env, path)).catch(() => null);
